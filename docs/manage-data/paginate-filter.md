@@ -35,7 +35,7 @@ We can look up data in a worksheet in several ways by using `where` URL paramete
 === "cURL"
     ``` shell
     curl "https://api.sheetson.com/v2/sheets/Cities" \
-    -G --data-urlencode 'where={"country":"USA}' \
+    -G --data-urlencode 'where={"country":"USA"}' \
     --data-urlencode 'apiKey=YOUR_API_KEY' \
     --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID' \
     ```
