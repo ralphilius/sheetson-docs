@@ -31,7 +31,7 @@ You can retrieve a row's contents by sending a GET request to the `rowIndex` URL
     curl "https://api.sheetson.com/v2/sheets/Cities/3" \
     -G \
     --data-urlencode 'apiKey=YOUR_API_KEY' \
-    --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID' \
+    --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID'
     ```
 
 === "Javascript"
@@ -41,8 +41,8 @@ You can retrieve a row's contents by sending a GET request to the `rowIndex` URL
       apiKey: "YOUR_API_KEY",
       spreadsheetId: "YOUR_SPREADSHEET_ID"
     }
-    const url = = new URL("https://api.sheetson.com/v2/sheets/Cities/3");
-    Object.keys(params).forEach(key => url.searchParams.append(key, encodeURIComponent(params[key])));
+    const url = new URL("https://api.sheetson.com/v2/sheets/Cities/3");
+    Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
     fetch(url).then(r => r.json())
       .then(result => console.log(result))
     ```
@@ -63,8 +63,9 @@ You can retrieve multiple objects at once by sending a `GET` request to the clas
 === "cURL"
     ``` shell
     curl "https://api.sheetson.com/v2/sheets/Cities" \
+    -G \
     --data-urlencode 'apiKey=YOUR_API_KEY' \
-    --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID' \
+    --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID'
     ```
 
 === "Javascript"
@@ -74,8 +75,8 @@ You can retrieve multiple objects at once by sending a `GET` request to the clas
       apiKey: "YOUR_API_KEY",
       spreadsheetId: "YOUR_SPREADSHEET_ID"
     }
-    const url = = new URL("https://api.sheetson.com/v2/sheets/Cities");
-    Object.keys(params).forEach(key => url.searchParams.append(key, encodeURIComponent(params[key])));
+    const url = new URL("https://api.sheetson.com/v2/sheets/Cities");
+    Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
     fetch(url).then(r => r.json())
       .then(result => console.log(result))
     ```
