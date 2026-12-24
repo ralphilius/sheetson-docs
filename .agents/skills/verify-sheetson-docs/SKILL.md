@@ -28,9 +28,11 @@ There is nothing to keep running: each `drive` starts the API, MongoDB, a record
 .agents/skills/verify-sheetson-docs/scripts/verify.cjs doctor
 ```
 
-Read-only. It checks both checkouts are clean, the dependencies exist, and `uv` is present. It prints the commits that `drive` will record.
+Read-only. It checks both checkouts are clean and the dependencies, Chromium, `curl` and `uvx` exist. It prints the commits that `drive` will record.
 
 ## Drive
+
+`drive` runs the pages' code with your user's permissions and no sandbox. Read the code blocks of a change you do not trust before you drive it.
 
 ```bash
 .agents/skills/verify-sheetson-docs/scripts/verify.cjs drive manage-data/retrieve-rows manage-data/paginate-filter
@@ -42,7 +44,8 @@ Every `shell` and `javascript` block on a page runs; `html` and unlabelled outpu
 
 - it exits 0 and, for cURL, the next pasted line still runs;
 - it sends exactly one request, and the API answers 2xx without an error object;
-- a JavaScript block sends the same method, path and query as the cURL block before it.
+- on a mapped page, it uses the documented method and status (read 200, create 201, update 200, delete 204);
+- a JavaScript block has a cURL block before it and sends the same method, path and query.
 
 The only edits to the copied text are the ones a reader makes: `YOUR_API_KEY`, `YOUR_SPREADSHEET_ID`, and the API host, which points at the loopback proxy. A block with any other URL fails without running.
 

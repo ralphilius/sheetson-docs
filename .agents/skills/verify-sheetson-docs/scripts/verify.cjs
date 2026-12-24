@@ -11,6 +11,14 @@ const docs = path.resolve(process.env.DOCS_REPO || path.join(__dirname, '../../.
 const sheetson = process.env.SHEETSON_REPO && path.resolve(process.env.SHEETSON_REPO);
 const work = path.join(os.homedir(), '.capy/work/verify-sheetson-docs');
 const modules = path.join(work, 'deps/node_modules');
+// What the pages in the feature map document; other pages accept any method and 2xx status.
+const documented = {
+  'manage-data/retrieve-rows': { methods: ['GET'], status: 200 },
+  'manage-data/paginate-filter': { methods: ['GET'], status: 200 },
+  'manage-data/create-rows': { methods: ['POST'], status: 201 },
+  'manage-data/update-rows': { methods: ['PUT', 'PATCH'], status: 200 },
+  'manage-data/delete-rows': { methods: ['DELETE'], status: 204 },
+};
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
 function doctor() {
@@ -22,6 +30,8 @@ function doctor() {
     path.join(modules, 'playwright-core'),
     path.join(modules, 'isomorphic-fetch'),
   ]) if (!fs.existsSync(file)) throw new Error(`Missing ${file}; see Launch`);
+  const { chromium } = require(path.join(modules, 'playwright-core'));
+  if (!fs.existsSync(chromium.executablePath())) throw new Error('Chromium is not installed; see Launch');
   for (const tool of ['curl', 'uvx']) execFileSync(tool, ['--version'], { stdio: 'ignore' });
   const commits = {};
   for (const [name, repo] of [['docs', docs], ['api', sheetson]]) {
@@ -193,7 +203,7 @@ async function drive(pages) {
       }
       const sources = await page.$$eval('pre', elements => elements.map(element => element.textContent));
       await page.close();
-      let curlRequest = null;
+      let curlRequest;
       const languages = fenceLanguages(route);
       if (languages.length !== sources.length) {
         throw new Error(`${route}: ${sources.length} rendered code blocks, ${languages.length} in the Markdown`);
@@ -205,7 +215,7 @@ async function drive(pages) {
           : fence === 'javascript' && source.includes('fetch(') ? 'javascript' : null;
         if (!language) {
           blocks.push({ language: fence || 'unlabelled', source, failures: ['not a `shell` cURL or `javascript` fetch example'] });
-          curlRequest = null;
+          curlRequest = undefined;
           continue;
         }
         const code = source.replace(/https?:\/\/api\.sheetson\.com/g, proxy.url)
@@ -236,14 +246,18 @@ async function drive(pages) {
           if (requests.length !== 1) block.failures.push(`${requests.length} requests`);
           else if (!(requests[0].status >= 200 && requests[0].status < 300)) block.failures.push(`HTTP ${requests[0].status}`);
           else if (requests[0].error) block.failures.push(`HTTP ${requests[0].status} with an error: ${requests[0].error}`);
+          else if (documented[route] && (!documented[route].methods.includes(requests[0].method) || documented[route].status !== requests[0].status)) {
+            block.failures.push(`${requests[0].method} with HTTP ${requests[0].status}, the page documents ${documented[route].methods.join(' or ')} with ${documented[route].status}`);
+          }
         }
         block.failures = block.failures.map(redact);
         block.requests = JSON.parse(redact(JSON.stringify(requests)));
         const sent = block.requests.length === 1 && JSON.stringify([requests[0].method, requests[0].path, requests[0].query]);
         if (language === 'curl') curlRequest = sent;
         else {
-          if (curlRequest && sent && sent !== curlRequest) block.failures.push('differs from the cURL request');
-          curlRequest = null;
+          if (curlRequest === undefined) block.failures.push('no cURL block before it');
+          else if (curlRequest && sent && sent !== curlRequest) block.failures.push('differs from the cURL request');
+          curlRequest = undefined;
         }
       }
       const failed = blocks.filter(block => block.failures.length);
@@ -255,13 +269,16 @@ async function drive(pages) {
     transcript.passed = Object.values(transcript.pages).every(blocks => blocks.length && blocks.every(block => !block.failures.length));
     process.exitCode = transcript.passed ? 0 : 1;
   } finally {
-    fs.writeFileSync(path.join(evidence, 'transcript.json'), `${JSON.stringify(transcript, null, 2)}\n`);
-    await browser?.close();
-    proxy?.server.close();
-    files?.server.close();
-    await api?.stop();
-    fs.rmSync(state, { recursive: true, force: true });
-    fs.rmSync(site, { recursive: true, force: true });
+    try {
+      fs.writeFileSync(path.join(evidence, 'transcript.json'), `${JSON.stringify(transcript, null, 2)}\n`);
+    } finally {
+      await browser?.close();
+      proxy?.server.close();
+      files?.server.close();
+      await api?.stop();
+      fs.rmSync(state, { recursive: true, force: true });
+      fs.rmSync(site, { recursive: true, force: true });
+    }
     console.log(`Evidence: ${evidence}`);
   }
 }
