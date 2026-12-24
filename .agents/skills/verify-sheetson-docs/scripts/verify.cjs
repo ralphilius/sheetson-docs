@@ -37,6 +37,17 @@ const listen = handler => new Promise(resolve => {
   server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}` }));
 });
 
+// The API can answer 200 with an error object instead of a row or a list.
+function apiError(text) {
+  try {
+    const body = JSON.parse(text);
+    if (body.results || body.rowIndex !== undefined || !(body.code || body.error)) return undefined;
+    return body.message || body.error?.message || String(body.error || body.code);
+  } catch {
+    return undefined;
+  }
+}
+
 async function startApi(state) {
   const fixture = path.join(sheetson, '.agents/skills/verify-sheetson/scripts/sheets-fixture.cjs');
   const wrapper = path.join(state, 'serve-cities.cjs');
@@ -118,7 +129,12 @@ async function drive(pages) {
       const upstream = http.request({ host: '127.0.0.1', port: api.port, method: req.method, path: url.pathname + url.search, headers: req.headers }, reply => {
         entry.status = reply.statusCode;
         res.writeHead(reply.statusCode, reply.headers);
-        reply.pipe(res);
+        const chunks = [];
+        reply.on('data', chunk => chunks.push(chunk));
+        reply.on('end', () => {
+          entry.error = apiError(Buffer.concat(chunks).toString());
+          res.end(Buffer.concat(chunks));
+        });
       });
       upstream.on('error', () => res.destroy());
       req.pipe(upstream);
@@ -180,6 +196,7 @@ async function drive(pages) {
           if (result.status !== 0) block.failures.push(`exit ${result.status}`);
           if (requests.length !== 1) block.failures.push(`${requests.length} requests`);
           else if (!(requests[0].status >= 200 && requests[0].status < 300)) block.failures.push(`HTTP ${requests[0].status}`);
+          else if (requests[0].error) block.failures.push(`HTTP ${requests[0].status} with an error: ${requests[0].error}`);
         }
         block.requests = JSON.parse(redact(JSON.stringify(requests)));
         const sent = block.requests.length === 1 && JSON.stringify([requests[0].method, requests[0].path, requests[0].query]);

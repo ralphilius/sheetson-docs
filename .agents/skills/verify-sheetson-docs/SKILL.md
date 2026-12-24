@@ -41,7 +41,7 @@ Arguments are page routes without slashes at either end. Set `DOCS_REPO` to driv
 A block passes when all of these hold:
 
 - it exits 0 and, for cURL, the next pasted line still runs;
-- it sends exactly one request, and the API answers 2xx;
+- it sends exactly one request, and the API answers 2xx without an error object;
 - a JavaScript block sends the same method, path and query as the cURL block before it.
 
 The only edits to the copied text are the ones a reader makes: `YOUR_API_KEY`, `YOUR_SPREADSHEET_ID`, and the API host, which points at the loopback proxy. A block with any other URL fails without running.
