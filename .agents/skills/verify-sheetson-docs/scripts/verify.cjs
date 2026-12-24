@@ -22,7 +22,7 @@ function doctor() {
     path.join(modules, 'playwright-core'),
     path.join(modules, 'isomorphic-fetch'),
   ]) if (!fs.existsSync(file)) throw new Error(`Missing ${file}; see Launch`);
-  execFileSync('uv', ['--version'], { stdio: 'ignore' });
+  for (const tool of ['curl', 'uvx']) execFileSync(tool, ['--version'], { stdio: 'ignore' });
   const commits = {};
   for (const [name, repo] of [['docs', docs], ['api', sheetson]]) {
     if (git(repo, 'status', '--porcelain')) throw new Error(`${repo} is not clean`);
@@ -41,7 +41,7 @@ const listen = handler => new Promise(resolve => {
 function apiError(text) {
   try {
     const body = JSON.parse(text);
-    if (body.results || body.rowIndex !== undefined || !(body.code || body.error)) return undefined;
+    if (body.results || body.rowIndex !== undefined || !(body.code || body.error || body.message)) return undefined;
     return body.message || body.error?.message || String(body.error || body.code);
   } catch {
     return undefined;
@@ -69,7 +69,7 @@ require(${JSON.stringify(path.join(path.dirname(fixture), 'serve.cjs'))});
   try {
     const ready = path.join(state, 'ready.json');
     for (let i = 0; i < 1800 && !fs.existsSync(ready); i++) {
-      if (child.exitCode !== null) throw new Error('API exited during startup');
+      if (child.exitCode !== null || child.signalCode) throw new Error('API exited during startup');
       await sleep(100);
     }
     const { port, keys } = JSON.parse(fs.readFileSync(ready));
@@ -93,14 +93,36 @@ require(${JSON.stringify(path.join(path.dirname(fixture), 'serve.cjs'))});
 
 function run(command, args, input, env, cwd) {
   return new Promise(resolve => {
-    const child = spawn(command, args, { env, cwd });
+    const child = spawn(command, args, { env, cwd, detached: true });
     let output = '';
+    let timedOut = false;
     child.stdout.on('data', data => { output += data; });
     child.stderr.on('data', data => { output += data; });
-    const timer = setTimeout(() => child.kill('SIGKILL'), 20000);
-    child.on('close', status => { clearTimeout(timer); resolve({ status, output }); });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      process.kill(-child.pid, 'SIGKILL');
+    }, 20000);
+    const done = status => {
+      clearTimeout(timer);
+      resolve({ status, output, timedOut });
+    };
+    child.on('error', error => {
+      output += error.message;
+      done(127);
+    });
+    child.on('close', done);
+    child.stdin.on('error', () => {});
     child.stdin.end(input);
   });
+}
+
+// The built page has no language on its code blocks, so it comes from the
+// Markdown fences, which render in the same order.
+function fenceLanguages(route) {
+  const file = [`${route}.md`, `${route}/index.md`].map(name => path.join(docs, 'docs', name)).find(fs.existsSync);
+  if (!file) throw new Error(`No Markdown source for ${route}`);
+  const fences = fs.readFileSync(file, 'utf8').matchAll(/^([ \t]*)```[ \t]*([^\n`]*?)[ \t]*\n[\s\S]*?^\1```[ \t]*$/gm);
+  return [...fences].map(fence => fence[2]);
 }
 
 async function drive(pages) {
@@ -140,9 +162,14 @@ async function drive(pages) {
       req.pipe(upstream);
     });
     files = await listen((req, res) => {
-      let file = path.join(site, decodeURIComponent(req.url.split('?')[0]));
-      if (req.url.split('?')[0].endsWith('/')) file = path.join(file, 'index.html');
-      if (!file.startsWith(site + path.sep) || !fs.existsSync(file)) return res.writeHead(404).end();
+      let file;
+      try {
+        file = path.join(site, decodeURIComponent(req.url.split('?')[0]));
+        if (req.url.split('?')[0].endsWith('/')) file = path.join(file, 'index.html');
+        if (!file.startsWith(site + path.sep) || !fs.statSync(file).isFile()) return res.writeHead(404).end();
+      } catch {
+        return res.writeHead(404).end();
+      }
       const type = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg' }[path.extname(file)];
       res.writeHead(200, { 'content-type': type || 'application/octet-stream' });
       fs.createReadStream(file).pipe(res);
@@ -167,9 +194,22 @@ async function drive(pages) {
       const sources = await page.$$eval('pre', elements => elements.map(element => element.textContent));
       await page.close();
       let curlRequest = null;
-      for (const source of sources) {
-        const language = /^\s*curl /.test(source) ? 'curl' : source.includes('fetch(') ? 'javascript' : null;
-        if (!language) continue;
+      const languages = fenceLanguages(route);
+      if (languages.length !== sources.length) {
+        throw new Error(`${route}: ${sources.length} rendered code blocks, ${languages.length} in the Markdown`);
+      }
+      for (const [index, source] of sources.entries()) {
+        const fence = languages[index];
+        if (fence === '' || fence === 'html') {
+          if (!/^\s*curl |\bfetch\(/.test(source) || fence === 'html') continue;
+        }
+        const language = fence === 'shell' && /\bcurl\s/.test(source) ? 'curl'
+          : fence === 'javascript' && source.includes('fetch(') ? 'javascript' : null;
+        if (!language) {
+          blocks.push({ language: fence || 'unlabelled', source, failures: ['not a `shell` cURL or `javascript` fetch example'] });
+          curlRequest = null;
+          continue;
+        }
         const code = source.replace(/https?:\/\/api\.sheetson\.com/g, proxy.url)
           .replaceAll('YOUR_API_KEY', api.apiKey).replaceAll('YOUR_SPREADSHEET_ID', 'verify-sheetson');
         const pasted = code.endsWith('\n') ? code : `${code}\n`;
@@ -185,12 +225,13 @@ async function drive(pages) {
             const report = 'curl() { command curl -sS -w "\\nHTTP %{http_code}\\n" "$@"; }\n';
             result = await run('bash', [], `${report}${pasted}echo next-command $?\n`, env, state);
             const next = /next-command (\d+)\n$/.exec(result.output);
-            if (!next) block.failures.push('the next pasted line is read as part of the example');
-            else result.status = Number(next[1]);
+            if (!next && !result.timedOut) block.failures.push('the next pasted line is read as part of the example');
+            if (next) result.status = Number(next[1]);
           } else {
             fs.writeFileSync(path.join(state, 'example.js'), pasted);
             result = await run(process.execPath, [path.join(state, 'example.js')], '', env, state);
           }
+          if (result.timedOut) block.failures.push('timed out');
           block.exit = result.status;
           block.output = redact(result.output).slice(0, 2000);
           if (result.status !== 0) block.failures.push(`exit ${result.status}`);
@@ -198,6 +239,7 @@ async function drive(pages) {
           else if (!(requests[0].status >= 200 && requests[0].status < 300)) block.failures.push(`HTTP ${requests[0].status}`);
           else if (requests[0].error) block.failures.push(`HTTP ${requests[0].status} with an error: ${requests[0].error}`);
         }
+        block.failures = block.failures.map(redact);
         block.requests = JSON.parse(redact(JSON.stringify(requests)));
         const sent = block.requests.length === 1 && JSON.stringify([requests[0].method, requests[0].path, requests[0].query]);
         if (language === 'curl') curlRequest = sent;

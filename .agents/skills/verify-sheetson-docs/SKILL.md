@@ -38,7 +38,7 @@ Read-only. It checks both checkouts are clean, the dependencies exist, and `uv` 
 
 Arguments are page routes without slashes at either end. Set `DOCS_REPO` to drive another docs checkout than the one holding this skill. On the shared device, run it under `flock -w 3600 ~/.capy/locks/heavy-job.lock timeout 600`.
 
-A block passes when all of these hold:
+Every `shell` and `javascript` block on a page runs; `html` and unlabelled output samples are skipped, and any other fence language fails. A block passes when all of these hold:
 
 - it exits 0 and, for cURL, the next pasted line still runs;
 - it sends exactly one request, and the API answers 2xx without an error object;
