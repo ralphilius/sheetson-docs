@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+const { execFileSync, spawn } = require('node:child_process');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+const { setTimeout: sleep } = require('node:timers/promises');
+
+const docs = path.resolve(process.env.DOCS_REPO || path.join(__dirname, '../../../..'));
+const sheetson = process.env.SHEETSON_REPO && path.resolve(process.env.SHEETSON_REPO);
+const work = path.join(os.homedir(), '.capy/work/verify-sheetson-docs');
+const modules = path.join(work, 'deps/node_modules');
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+
+function doctor() {
+  if (!sheetson) throw new Error('Set SHEETSON_REPO to a ralphilius/sheetson checkout');
+  for (const file of [
+    path.join(sheetson, '.agents/skills/verify-sheetson/scripts/serve.cjs'),
+    path.join(sheetson, 'apps/server/node_modules/express'),
+    path.join(sheetson, 'packages/utils/dist'),
+    path.join(modules, 'playwright-core'),
+    path.join(modules, 'isomorphic-fetch'),
+  ]) if (!fs.existsSync(file)) throw new Error(`Missing ${file}; see Launch`);
+  execFileSync('uv', ['--version'], { stdio: 'ignore' });
+  const commits = {};
+  for (const [name, repo] of [['docs', docs], ['api', sheetson]]) {
+    if (git(repo, 'status', '--porcelain')) throw new Error(`${repo} is not clean`);
+    commits[name] = git(repo, 'rev-parse', 'HEAD');
+  }
+  console.log(`OK: docs ${commits.docs}, api ${commits.api}`);
+  return commits;
+}
+
+const listen = handler => new Promise(resolve => {
+  const server = http.createServer(handler);
+  server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}` }));
+});
+
+async function startApi(state) {
+  const fixture = path.join(sheetson, '.agents/skills/verify-sheetson/scripts/sheets-fixture.cjs');
+  const wrapper = path.join(state, 'serve-cities.cjs');
+  fs.writeFileSync(wrapper, `const fixture = require(${JSON.stringify(fixture)});
+fixture.spreadsheets[fixture.spreadsheetId].Cities = [['name','state','country','population'],
+  ['San Francisco','CA','USA','3314000'],['Los Angeles','CA','USA','12458000'],['Washington, D.C.','null','USA','5207000'],
+  ['Tokyo','null','Japan','37400068'],['Shanghai','null','China','25582000'],['Paris','null','France','10901000'],
+  ['Sao Paulo','null','Brazil','21650000'],['Madrid','null','Spain','6497000'],['Toronto','null','Canada','6082000'],['Chicago','IL','USA','8864000']];
+require(${JSON.stringify(path.join(path.dirname(fixture), 'serve.cjs'))});
+`);
+  const log = fs.openSync(path.join(state, 'server.log'), 'w', 0o600);
+  const child = spawn(process.execPath, [wrapper, state], { stdio: ['ignore', log, log], env: { PATH: process.env.PATH, HOME: os.homedir() } });
+  const stop = async () => {
+    if (child.exitCode !== null || child.signalCode) return;
+    child.kill('SIGTERM');
+    for (let i = 0; i < 50 && child.exitCode === null && !child.signalCode; i++) await sleep(100);
+    child.kill('SIGKILL');
+  };
+  try {
+    const ready = path.join(state, 'ready.json');
+    for (let i = 0; i < 1800 && !fs.existsSync(ready); i++) {
+      if (child.exitCode !== null) throw new Error('API exited during startup');
+      await sleep(100);
+    }
+    const { port, keys } = JSON.parse(fs.readFileSync(ready));
+    const url = `http://127.0.0.1:${port}`;
+    const appRequire = createRequire(path.join(sheetson, 'apps/server/package.json'));
+    const user = appRequire('@sheetson/utils/fixtures/sync-user.json');
+    const { generateApiKey, generateReadonlyApiKey } = appRequire('@sheetson/utils/worker');
+    const apiKey = await generateApiKey(keys.encryption, user.uid);
+    const sync = await fetch(`${url}/internal/users/${user.uid}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${keys.sync}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...user.body, api_key: apiKey, readonly_api_key: await generateReadonlyApiKey(keys.encryption, user.uid) }),
+    });
+    if (!sync.ok) throw new Error(`Synthetic user sync returned ${sync.status}`);
+    return { url, port, apiKey, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+function run(command, args, input, env, cwd) {
+  return new Promise(resolve => {
+    const child = spawn(command, args, { env, cwd });
+    let output = '';
+    child.stdout.on('data', data => { output += data; });
+    child.stderr.on('data', data => { output += data; });
+    const timer = setTimeout(() => child.kill('SIGKILL'), 20000);
+    child.on('close', status => { clearTimeout(timer); resolve({ status, output }); });
+    child.stdin.end(input);
+  });
+}
+
+async function drive(pages) {
+  if (!pages.length) throw new Error('Name at least one page route, such as manage-data/retrieve-rows');
+  const commits = doctor();
+  fs.mkdirSync(work, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(work, 'run-'));
+  const state = path.join(dir, 'state');
+  const site = path.join(dir, 'site');
+  const evidence = path.resolve(process.env.EVIDENCE_DIR || path.join(dir, 'evidence'));
+  for (const folder of [state, path.join(state, 'mongo'), evidence]) fs.mkdirSync(folder, { recursive: true });
+  const transcript = { ...commits, at: new Date().toISOString(), passed: false, pages: {} };
+  let api, proxy, files, browser;
+  try {
+    execFileSync('uvx', ['--with', 'mkdocs-material', 'mkdocs', 'build', '-q', '-f', path.join(docs, 'mkdocs.yml'), '-d', site], { stdio: ['ignore', 'ignore', 'pipe'] });
+    api = await startApi(state);
+    let requests = [];
+    proxy = await listen((req, res) => {
+      const url = new URL(req.url, 'http://proxy.invalid');
+      const entry = { method: req.method, path: url.pathname, query: [...url.searchParams].sort() };
+      requests.push(entry);
+      if (req.url.startsWith('http') && url.hostname !== '127.0.0.1') {
+        entry.status = 502;
+        return res.writeHead(502).end();
+      }
+      const upstream = http.request({ host: '127.0.0.1', port: api.port, method: req.method, path: url.pathname + url.search, headers: req.headers }, reply => {
+        entry.status = reply.statusCode;
+        res.writeHead(reply.statusCode, reply.headers);
+        reply.pipe(res);
+      });
+      upstream.on('error', () => res.destroy());
+      req.pipe(upstream);
+    });
+    files = await listen((req, res) => {
+      let file = path.join(site, decodeURIComponent(req.url.split('?')[0]));
+      if (req.url.split('?')[0].endsWith('/')) file = path.join(file, 'index.html');
+      if (!file.startsWith(site + path.sep) || !fs.existsSync(file)) return res.writeHead(404).end();
+      const type = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg' }[path.extname(file)];
+      res.writeHead(200, { 'content-type': type || 'application/octet-stream' });
+      fs.createReadStream(file).pipe(res);
+    });
+    const { chromium } = require(path.join(modules, 'playwright-core'));
+    browser = await chromium.launch();
+    const redact = text => text.replaceAll(api.apiKey, 'API_KEY');
+    for (const route of pages) {
+      const blocks = transcript.pages[route] = [];
+      const page = await browser.newPage();
+      await page.route(url => url.hostname !== '127.0.0.1', r => r.abort());
+      for (const width of [1440, 375]) {
+        await page.setViewportSize({ width, height: 900 });
+        const response = await page.goto(`${files.url}/${route}/`);
+        if (!response.ok()) throw new Error(`${route} is not a page of the built site`);
+        const name = `${evidence}/${path.basename(route)}`;
+        await page.screenshot({ path: `${name}-curl-${width}.png`, fullPage: true });
+        const tabs = await page.locator('.tabbed-labels label', { hasText: /javascript/i }).all();
+        for (const tab of tabs) await tab.click();
+        if (tabs.length) await page.screenshot({ path: `${name}-js-${width}.png`, fullPage: true });
+      }
+      const sources = await page.$$eval('pre', elements => elements.map(element => element.textContent));
+      await page.close();
+      let curlRequest = null;
+      for (const source of sources) {
+        const language = /^\s*curl /.test(source) ? 'curl' : source.includes('fetch(') ? 'javascript' : null;
+        if (!language) continue;
+        const code = source.replace(/https?:\/\/api\.sheetson\.com/g, proxy.url)
+          .replaceAll('YOUR_API_KEY', api.apiKey).replaceAll('YOUR_SPREADSHEET_ID', 'verify-sheetson');
+        const pasted = code.endsWith('\n') ? code : `${code}\n`;
+        const block = { language, source, failures: [] };
+        blocks.push(block);
+        requests = [];
+        if ((code.match(/https?:\/\/[^\s"']+/g) || []).some(url => !url.startsWith(proxy.url))) {
+          block.failures.push('calls a URL other than the API');
+        } else {
+          const env = { PATH: process.env.PATH, HOME: state, NODE_PATH: modules, http_proxy: proxy.url, https_proxy: proxy.url, no_proxy: '127.0.0.1' };
+          let result;
+          if (language === 'curl') {
+            const report = 'curl() { command curl -sS -w "\\nHTTP %{http_code}\\n" "$@"; }\n';
+            result = await run('bash', [], `${report}${pasted}echo next-command $?\n`, env, state);
+            const next = /next-command (\d+)\n$/.exec(result.output);
+            if (!next) block.failures.push('the next pasted line is read as part of the example');
+            else result.status = Number(next[1]);
+          } else {
+            fs.writeFileSync(path.join(state, 'example.js'), pasted);
+            result = await run(process.execPath, [path.join(state, 'example.js')], '', env, state);
+          }
+          block.exit = result.status;
+          block.output = redact(result.output).slice(0, 2000);
+          if (result.status !== 0) block.failures.push(`exit ${result.status}`);
+          if (requests.length !== 1) block.failures.push(`${requests.length} requests`);
+          else if (!(requests[0].status >= 200 && requests[0].status < 300)) block.failures.push(`HTTP ${requests[0].status}`);
+        }
+        block.requests = JSON.parse(redact(JSON.stringify(requests)));
+        const sent = block.requests.length === 1 && JSON.stringify([requests[0].method, requests[0].path, requests[0].query]);
+        if (language === 'curl') curlRequest = sent;
+        else {
+          if (curlRequest && sent && sent !== curlRequest) block.failures.push('differs from the cURL request');
+          curlRequest = null;
+        }
+      }
+      const failed = blocks.filter(block => block.failures.length);
+      console.log(`${failed.length || !blocks.length ? 'FAIL' : 'PASS'} ${route}: ${blocks.length - failed.length}/${blocks.length} blocks`);
+      blocks.forEach((block, i) => {
+        if (block.failures.length) console.log(`  block ${i + 1} ${block.language}: ${block.failures.join('; ')}`);
+      });
+    }
+    transcript.passed = Object.values(transcript.pages).every(blocks => blocks.length && blocks.every(block => !block.failures.length));
+    process.exitCode = transcript.passed ? 0 : 1;
+  } finally {
+    fs.writeFileSync(path.join(evidence, 'transcript.json'), `${JSON.stringify(transcript, null, 2)}\n`);
+    await browser?.close();
+    proxy?.server.close();
+    files?.server.close();
+    await api?.stop();
+    fs.rmSync(state, { recursive: true, force: true });
+    fs.rmSync(site, { recursive: true, force: true });
+    console.log(`Evidence: ${evidence}`);
+  }
+}
+
+const [command, ...pages] = process.argv.slice(2);
+Promise.resolve()
+  .then(() => {
+    if (command === 'doctor') return doctor();
+    if (command === 'drive') return drive(pages);
+    throw new Error('Usage: verify.cjs doctor | drive <page route>...');
+  })
+  .catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
