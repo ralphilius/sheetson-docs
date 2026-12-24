@@ -60,8 +60,9 @@ with tempfile.TemporaryDirectory() as temporary:
             code = re.sub(r"https?://api\.sheetson\.com", local, code)
             checked += 1
             if language == "shell":
-                result = run(["bash"], stdin=code + "echo next-command\n", env={**os.environ, "http_proxy": local, "no_proxy": "127.0.0.1"})
-                if not result.stdout.endswith("next-command\n"):
+                result = run(["bash"], stdin=code + "echo next-command $?\n", env={**os.environ, "http_proxy": local, "no_proxy": "127.0.0.1"})
+                pasted = re.search(r"next-command (\d+)\n\Z", result.stdout)
+                if not pasted:
                     failures.append(f"{where}: the next pasted line is read as part of the example")
                     curl_request = None
                     continue
@@ -76,12 +77,16 @@ with tempfile.TemporaryDirectory() as temporary:
                 continue
             if language == "javascript":
                 result = run(["node", str(script)], env={**os.environ, "NODE_PATH": str(module.parent)})
-            if result.returncode or len(requests) != 1:
-                failures.append(f"{where}: exit {result.returncode}, {len(requests)} requests")
+            status = int(pasted[1]) if language == "shell" else result.returncode
+            if language == "shell":
+                curl_request = None
+            if status or len(requests) != 1:
+                failures.append(f"{where}: exit {status}, {len(requests)} requests")
             elif language == "shell":
-                curl_request = requests[0]
-                if curl_request[0] != "GET":
-                    failures.append(f"{where}: sends {curl_request[0]} for a read example")
+                if requests[0][0] == "GET":
+                    curl_request = requests[0]
+                else:
+                    failures.append(f"{where}: sends {requests[0][0]} for a read example")
             elif curl_request and requests[0] != curl_request:
                 failures.append(f"{where}: sends {json.dumps(requests[0])}, cURL sends {json.dumps(curl_request)}")
 
