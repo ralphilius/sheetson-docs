@@ -200,9 +200,7 @@ async function drive(pages) {
       }
       for (const [index, source] of sources.entries()) {
         const fence = languages[index];
-        if (fence === '' || fence === 'html') {
-          if (!/^\s*curl |\bfetch\(/.test(source) || fence === 'html') continue;
-        }
+        if (fence === 'html' || (fence === '' && !/^\s*curl |\bfetch\(/.test(source))) continue;
         const language = fence === 'shell' && /\bcurl\s/.test(source) ? 'curl'
           : fence === 'javascript' && source.includes('fetch(') ? 'javascript' : null;
         if (!language) {
