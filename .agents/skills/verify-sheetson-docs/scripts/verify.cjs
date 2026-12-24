@@ -21,7 +21,7 @@ const documented = {
 };
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
-function doctor() {
+async function doctor() {
   if (!sheetson) throw new Error('Set SHEETSON_REPO to a ralphilius/sheetson checkout');
   for (const file of [
     path.join(sheetson, '.agents/skills/verify-sheetson/scripts/serve.cjs'),
@@ -31,7 +31,7 @@ function doctor() {
     path.join(modules, 'isomorphic-fetch'),
   ]) if (!fs.existsSync(file)) throw new Error(`Missing ${file}; see Launch`);
   const { chromium } = require(path.join(modules, 'playwright-core'));
-  if (!fs.existsSync(chromium.executablePath())) throw new Error('Chromium is not installed; see Launch');
+  await (await chromium.launch()).close();
   for (const tool of ['curl', 'uvx']) execFileSync(tool, ['--version'], { stdio: 'ignore' });
   const commits = {};
   for (const [name, repo] of [['docs', docs], ['api', sheetson]]) {
@@ -97,6 +97,7 @@ require(${JSON.stringify(path.join(path.dirname(fixture), 'serve.cjs'))});
     return { url, port, apiKey, stop };
   } catch (error) {
     await stop();
+    error.message += `\n${fs.readFileSync(path.join(state, 'server.log'), 'utf8').slice(-2000)}`;
     throw error;
   }
 }
@@ -137,7 +138,7 @@ function fenceLanguages(route) {
 
 async function drive(pages) {
   if (!pages.length) throw new Error('Name at least one page route, such as manage-data/retrieve-rows');
-  const commits = doctor();
+  const commits = await doctor();
   fs.mkdirSync(work, { recursive: true });
   const dir = fs.mkdtempSync(path.join(work, 'run-'));
   const state = path.join(dir, 'state');
@@ -224,7 +225,7 @@ async function drive(pages) {
         const block = { language, source, failures: [] };
         blocks.push(block);
         requests = [];
-        if ((code.match(/https?:\/\/[^\s"']+/g) || []).some(url => !url.startsWith(proxy.url))) {
+        if ((code.match(/[a-z][a-z0-9+.-]*:\/\/[^\s"']+/gi) || []).some(url => !url.startsWith(proxy.url))) {
           block.failures.push('calls a URL other than the API');
         } else {
           const env = { PATH: process.env.PATH, HOME: state, NODE_PATH: modules, http_proxy: proxy.url, https_proxy: proxy.url, no_proxy: '127.0.0.1' };
