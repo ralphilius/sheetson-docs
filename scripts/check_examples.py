@@ -3,6 +3,7 @@ import json
 import os
 import pathlib
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,7 @@ import urllib.parse
 
 docs = pathlib.Path(__file__).resolve().parent.parent / "docs"
 run_pages = {"manage-data/paginate-filter.md", "manage-data/retrieve-rows.md"}
-fence = re.compile(r"^([ \t]*)```[ \t]*(shell|javascript)[ \t]*\n(.*?)^\1```", re.M | re.S | re.I)
+fence = re.compile(r"^([ \t]*)```[ \t]*([^\n`]*?)[ \t]*\n(.*?)^\1```[ \t]*$", re.M | re.S)
 requests = []
 failures = []
 
@@ -36,7 +37,18 @@ class Api(http.server.BaseHTTPRequestHandler):
 
 def run(command, stdin=None, env=None):
     requests.clear()
-    return subprocess.run(command, input=stdin, env=env, capture_output=True, text=True, timeout=30)
+    pipe = subprocess.PIPE
+    try:
+        process = subprocess.Popen(command, stdin=pipe, stdout=pipe, stderr=pipe, env=env, text=True, start_new_session=True)
+    except OSError as error:
+        return subprocess.CompletedProcess(command, 127, "", f"Error: {error}")
+    try:
+        stdout, stderr = process.communicate(stdin, timeout=30)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        stdout, stderr = process.communicate()
+        return subprocess.CompletedProcess(command, 124, stdout, "Error: timed out after 30 seconds")
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Api)
@@ -55,15 +67,21 @@ with tempfile.TemporaryDirectory() as temporary:
         curl_request = None
         for match in fence.finditer(text):
             language = match[2].lower()
+            if language in ("", "html"):
+                continue
             code = textwrap.dedent(match[3])
             where = f"docs/{page}:{text[:match.start()].count(chr(10)) + 1} {language}"
+            if language not in ("shell", "javascript"):
+                failures.append(f"{where}: unknown code block language, use shell or javascript")
+                continue
             code = re.sub(r"https?://api\.sheetson\.com", local, code)
             checked += 1
             if language == "shell":
                 result = run(["bash"], stdin=code + "echo next-command $?\n", env={**os.environ, "http_proxy": local, "no_proxy": "127.0.0.1"})
                 pasted = re.search(r"next-command (\d+)\n\Z", result.stdout)
                 if not pasted:
-                    failures.append(f"{where}: the next pasted line is read as part of the example")
+                    reason = "timed out" if result.returncode == 124 else "the next pasted line is read as part of the example"
+                    failures.append(f"{where}: {reason}")
                     curl_request = None
                     continue
             else:
@@ -74,6 +92,8 @@ with tempfile.TemporaryDirectory() as temporary:
                     failures.append(f"{where}: {error}")
                     continue
             if page not in run_pages:
+                if language == "shell" and int(pasted[1]):
+                    failures.append(f"{where}: exit {pasted[1]}")
                 continue
             if language == "javascript":
                 result = run(["node", str(script)], env={**os.environ, "NODE_PATH": str(module.parent)})
@@ -87,6 +107,8 @@ with tempfile.TemporaryDirectory() as temporary:
                     curl_request = requests[0]
                 else:
                     failures.append(f"{where}: sends {requests[0][0]} for a read example")
+            elif requests[0][0] != "GET":
+                failures.append(f"{where}: sends {requests[0][0]} for a read example")
             elif curl_request and requests[0] != curl_request:
                 failures.append(f"{where}: sends {json.dumps(requests[0])}, cURL sends {json.dumps(curl_request)}")
 
