@@ -102,9 +102,19 @@ require(${JSON.stringify(path.join(path.dirname(fixture), 'serve.cjs'))});
   }
 }
 
+// Examples run in their own process groups, so a stopped verifier has to end them itself.
+const running = new Set();
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+  process.on(signal, () => {
+    for (const pid of running) process.kill(-pid, 'SIGKILL');
+    process.exit(code);
+  });
+}
+
 function run(command, args, input, env, cwd) {
   return new Promise(resolve => {
     const child = spawn(command, args, { env, cwd, detached: true });
+    if (child.pid) running.add(child.pid);
     let output = '';
     let timedOut = false;
     child.stdout.on('data', data => { output += data; });
@@ -114,6 +124,7 @@ function run(command, args, input, env, cwd) {
       process.kill(-child.pid, 'SIGKILL');
     }, 20000);
     const done = status => {
+      running.delete(child.pid);
       clearTimeout(timer);
       resolve({ status, output, timedOut });
     };
@@ -132,7 +143,7 @@ function run(command, args, input, env, cwd) {
 function fenceLanguages(route) {
   const file = [`${route}.md`, `${route}/index.md`].map(name => path.join(docs, 'docs', name)).find(fs.existsSync);
   if (!file) throw new Error(`No Markdown source for ${route}`);
-  const fences = fs.readFileSync(file, 'utf8').matchAll(/^([ \t]*)```[ \t]*([^\n`]*?)[ \t]*\n[\s\S]*?^\1```[ \t]*$/gm);
+  const fences = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').matchAll(/^([ \t]*)```[ \t]*([^\n`]*?)[ \t]*\n[\s\S]*?^\1```[ \t]*$/gm);
   return [...fences].map(fence => fence[2]);
 }
 
@@ -231,7 +242,7 @@ async function drive(pages) {
           const env = { PATH: process.env.PATH, HOME: state, NODE_PATH: modules, http_proxy: proxy.url, https_proxy: proxy.url, no_proxy: '127.0.0.1' };
           let result;
           if (language === 'curl') {
-            const report = 'curl() { command curl -sS -w "\\nHTTP %{http_code}\\n" "$@"; }\n';
+            const report = 'set -o pipefail\ncurl() { command curl -sS -w "\\nHTTP %{http_code}\\n" "$@"; }\n';
             result = await run('bash', [], `${report}${pasted}echo next-command $?\n`, env, state);
             const next = /next-command (\d+)\n$/.exec(result.output);
             if (!next && !result.timedOut) block.failures.push('the next pasted line is read as part of the example');
