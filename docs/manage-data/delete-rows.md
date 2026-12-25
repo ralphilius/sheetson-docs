@@ -23,7 +23,7 @@ To delete a row from **Cities** sheet, send a DELETE request to its `rowIndex` U
     curl "https://api.sheetson.com/v2/sheets/Cities/3" \
     -X DELETE \
     -H "Authorization: Bearer YOUR_API_KEY" \
-    -H "X-Spreadsheet-Id: YOUR_SPREADSHEET_ID" \
+    -H "X-Spreadsheet-Id: YOUR_SPREADSHEET_ID"
     ```
 
 === "Javascript"

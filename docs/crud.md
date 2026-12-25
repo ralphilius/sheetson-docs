@@ -95,7 +95,7 @@ Response body contains JSON object with `rowIndex` and all cell data that has he
     ``` shell
     curl "http://api.sheetson.com/v2/sheets/Demo/1" \
     -H "API-Key: YOUR_API_KEY" \
-    -H "X-Spreadsheet-Id: 1h-Eet6qTsPrdL5IVwiAvPXH47wjEludJVpwrpdCWEuM" \
+    -H "X-Spreadsheet-Id: 1h-Eet6qTsPrdL5IVwiAvPXH47wjEludJVpwrpdCWEuM"
     ```
 
 === "Javascript"
