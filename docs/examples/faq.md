@@ -1,103 +1,33 @@
 ---
-title: How to build an FAQ section with Sheetson and Bootstap 4
+title: "Build an FAQ from Google Sheets"
+description: "Organize questions and answers in Google Sheets and display them in an FAQ. This legacy example uses Sheetson, Handlebars and Bootstrap 4."
 ---
-# Build an FAQ with Sheetson and Bootstap 4
-## What are we going to build?
-We will build a simple FAQ section that can be embeded in your website. The stack we use is:
+# Build an FAQ from Google Sheets
 
-- Bootstap 4
-- jQuery
-- HandlebarsJS
+Give each question and answer its own row. The Handlebars template uses the question as the button label and the answer as the text that opens below it.
 
-![Sheetson FAQ Example](/static/examples/faq.png)
-[View demo](/static/examples/faq.html)
+**Legacy example.** Use this page to see how spreadsheet columns map to the template. Don’t put your Sheetson key in browser code. Have your server [read the rows](../manage-data/retrieve-rows.md) and send the browser only the fields you want to publish.
 
-## What do we need before we get started?
+## What goes in the FAQ tab?
 
-To get started, please make sure you have prepared below requirements
+| question | answer |
+|---|---|
+| Can I collect my order? | Yes. Choose pickup at checkout. |
+| Where do I collect it? | Bring your order number to the front desk. |
 
- - Make a copy of this [Google Sheet](https://docs.google.com/spreadsheets/d/1laM094CMEigLiz4t4FrfFfAr18_hLseOX2M9m4Pai8k/copy) 
- - Follow our [Getting Started](/getting-started) guide to get spreadsheet ID and sheet name
- - A computer with Internet connection
- - Your favourite text editor 
+Use `question` and `answer` as the column names. Keep each pair in the same row so it stays together when you rearrange the list.
 
- ## Importing libraries and stylesheets
-Let's say we have a basic HTML structure as below:
+## Fetch the rows and render the FAQ
 
-```html
-<html>
-<head>
+Read the `FAQ` tab on your server. Require 200 and a `results` array before rendering. Pass the `results` array to the Handlebars template to render each question and answer. Keep `rowIndex` to give each answer a distinct ID on this page.
 
-</head>
-<body>
-	<div id="faq">Loading FAQs...</div>
-</body>
-</html>
+```handlebars
+{{#each this}}
+  <button type="button" data-toggle="collapse"
+          data-target="#answer{{rowIndex}}" aria-expanded="false"
+          aria-controls="answer{{rowIndex}}">{{question}}</button>
+  <div class="collapse" id="answer{{rowIndex}}">{{answer}}</div>
+{{/each}}
 ```
 
-Add below scripts/links inside `<head>` tag of your HTML file in order to use Bootstap 4, JQuery and HandlebarsJS.
-
-```html
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/4.5.0/css/bootstrap.min.css"/>
-<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/handlebars.js/4.0.12/handlebars.min.js"></script>
-<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/4.5.0/js/bootstrap.min.js" ></script>
-```
-
-## Defining HandleBarsJS template
-Continue after adding above files, we will add below code which is still inside `<head>` tag. 
-
-```html
-<script id="item-template" type="text/x-handlebars-template">
-		<div class="container py-3">
-    <div class="row">
-        <div class="col-10 mx-auto">
-            <div class="accordion" id="faqExample">
-              {{#each this}}
-                <div class="card">
-                    <div class="card-header p-2" id="heading{{rowIndex}}">
-                        <h5 class="mb-0">
-                            <button class="btn btn-link" type="button" data-toggle="collapse" data-target="#collapse{{rowIndex}}" aria-expanded="false" aria-controls="collapse{{rowIndex}}">
-                              Q: {{question}}
-                            </button>
-                          </h5>
-                    </div>
-
-                    <div id="collapse{{rowIndex}}" class="collapse" aria-labelledby="heading{{rowIndex}}" data-parent="#faqExample">
-                        <div class="card-body">
-                            <b>Answer:</b> {{answer}}
-                        </div>
-                    </div>
-                </div>
-              {{/each}}
-            </div>
-        </div>
-    </div>
-  </div>
-</script>
-```
-
-## Fetching data & bind to HTML
-Right before closing `</head>` tag, paste below code to set up JQuery to make API call and bind data to the template we defined earlier. Remember to replace `YOUR_API_KEY` and `YOUR_SPREADSHEET_ID` with real credentials acquired from earlier steps.
-
-```html
-<script type="text/javascript">
-		$(document).ready(function(){
-      fetch('https://api.sheetson.com/v2/sheets/FAQ', {
-        withCredentials: true,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer YOUR_API_KEY',
-          'X-Sheetson-Spreadsheet-Id': 'YOUR_SPREADSHEET_ID'
-        }
-      }).then(r => r.json())
-      .then(data => {
-        var template = Handlebars.compile($('#item-template').html())
-        $('#faq').html(template(data.results))
-      })
-      .catch(error => console.log(error))
-    })
-	</script>
-```
-
-Save the file and you can open it using Chrome or Firefox.
+For the first row, the button says “Can I collect my order?” and points to `answer2`. This example illustrates Bootstrap 4 and jQuery markup. It isn’t a dependency guide for a new project.

@@ -1,205 +1,261 @@
-# Paginate & Filter Data
+---
+title: "Filter, sort and paginate Google Sheets rows"
+description: "Filter the Cities tab by country or population, sort by name and page through rows. Use the keys parameter to choose which fields to return."
+---
+# Filter, sort and paginate Google Sheets rows
 
-Paginating and data filter is required in many applications to display data that is relevant to users. With Sheetson API, there are many ways to narrow down massive data.
+Use `limit` and `skip` to read a page at a time. Use `where` to select matching rows, `order` to sort them and `keys` to choose the fields you get back.
 
-## Example data
-To get started, we prepare a sheet named **Cities** as below:
-<div class='example' markdown='1'>
+<a id="example-data"></a>
 
-|  | A               | B     | C       | D          |
-|--| --------------- | ----- | ------- | ---------- |
-|1 | name            | state | country | population |
-|2 | San Francisco   | CA    | USA     | 3314000    |
-|3 | Los Angeles     | CA    | USA     | 12458000   |
-|4 | Washington, D.C.| null  | USA     | 5207000    |
-|5 | Tokyo           | null  | Japan   | 37400068   |
-|6 | Shanghai        | null  | China   | 25582000   |
-|7 | Paris           | null  | France  | 10901000   |
-|8 | São Paulo       | null  | Brazil  | 21650000   |
-|9 | Madrid          | null  | Spain   | 6497000    |
-|10| Toronto         | null  | Canada  | 6082000	  |
-|11| Chicago         | IL    | USA     | 8864000    |
+Use the [Cities test sheet](../getting-started.md) with `SHEETSON_API_KEY` and `SHEETSON_SPREADSHEET_ID` set on your server. Choose cURL or JavaScript. Run JavaScript as an ES module (`.mjs`) in Node.js 22 or later.
 
-</div>
+For every list example, check for HTTP 200 and an array in `results`. An error object can come back with 200. Check `code`, `name` and `message` if the array is missing.
 
-!!! tip "Note"
-    Please prepare the same data as above in a new (or existing) spreadsheet. You will need to use your Spreadsheet ID as descibed in [Getting Started](/getting-started) in example codes.
+**Watch for the header.** A request with `where` or `order` can include the column names as a result with `rowIndex` 1. Discard that row before displaying data or selecting a row for a write. It takes a place on the page, so advance `skip` by the number of rows the API returned, not the number left after removing the header. Check `hasNextPage` even when no data rows remain on that page.
 
 ## Search data
 
-!!! danger ""
-    Search data is only available in paid plans.
+You can filter rows for free. On both plans, `where` searches only the first 1,000 data rows. The `limit` parameter sets the page size, not how many rows `where` searches.
 
-We can look up data in a worksheet in several ways by using `where` URL parameter. The value of the where parameter should be JSON encoded. To look up cities in USA:
-
-=== "cURL"
-    ``` shell
-    curl "https://api.sheetson.com/v2/sheets/Cities" \
-    -G --data-urlencode 'where={"country":"USA"}' \
-    --data-urlencode 'apiKey=YOUR_API_KEY' \
-    --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID'
-    ```
-
-=== "Javascript"
-    ``` javascript
-    const fetch = require('isomorphic-fetch');
-    const params = {
-      where: '{"country":"USA"}',
-      apiKey: "YOUR_API_KEY",
-      spreadsheetId: "YOUR_SPREADSHEET_ID"
-    }
-    const url = new URL("https://api.sheetson.com/v2/sheets/Cities");
-    Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
-    fetch(url).then(r => r.json())
-      .then(result => console.log(result))
-    ```
-
-See this lis below for all supported operations in `where` parameter:
-<div class='light-table'> 
-
-| Key | Operation
-|-----|------------
-|$lt  | Less Than
-|$lte | Less Than or Equal To
-|$gt  | Greater Than
-|$gte | Greater Than or Equal To
-|$eq  | Equal To
-|$neq | Not Equal To
-|$text| Search for specific text (not case-sensitive)
-
-</div>
-
-For example, to retrieve cities with population between 10,000,000 and 30,000,000:
+Send `where` as JSON. The following text search finds rows where `country` contains `USA`, ignoring case. On the sample sheet that gives you San Francisco and Boston. Use `{"country":{"$eq":"USA"}}` for an exact match instead.
 
 === "cURL"
-    ``` shell
-    curl "https://api.sheetson.com/v2/sheets/Cities" \
-    -G --data-urlencode 'where={"population": {"$gte": 10000000, "$lte": 30000000}}' \
-    --data-urlencode 'apiKey=YOUR_API_KEY' \
-    --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID'
+
+    ```sh
+    curl -i -G 'https://api.sheetson.com/v2/sheets/Cities' \
+      --data-urlencode 'where={"country":"USA"}' \
+      -H "Authorization: Bearer $SHEETSON_API_KEY" \
+      -H "X-Spreadsheet-Id: $SHEETSON_SPREADSHEET_ID"
     ```
 
-=== "Javascript"
-    ``` javascript
-    const fetch = require('isomorphic-fetch');
-    const params = {
-      where: '{"population": {"$gte": 10000000, "$lte": 30000000}}',
-      apiKey: "YOUR_API_KEY",
-      spreadsheetId: "YOUR_SPREADSHEET_ID"
-    }
+=== "JavaScript"
+
+    ```js
     const url = new URL("https://api.sheetson.com/v2/sheets/Cities");
-    Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
-    fetch(url).then(r => r.json())
-      .then(result => console.log(result))
+    url.searchParams.set("where", JSON.stringify({"country":"USA"}));
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${process.env.SHEETSON_API_KEY}`,
+        "X-Spreadsheet-Id": process.env.SHEETSON_SPREADSHEET_ID
+      }
+    });
+    if (response.status !== 200) throw new Error(`Sheetson returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.results)) {
+      throw new Error("Unexpected Sheetson response");
+    }
+    const rows = data.results.filter(row => Number(row.rowIndex) !== 1);
+    console.log(rows.length, data.hasNextPage);
     ```
 
+Use these operators in the `where` parameter:
+
+| Operator | Match |
+|---|---|
+| `$lt` | Less than |
+| `$lte` | Less than or equal to |
+| `$gt` | Greater than |
+| `$gte` | Greater than or equal to |
+| `$eq` | Equal to |
+| `$neq` | Not equal to |
+| `$text` | Contains the text, ignoring case |
+
+This example pairs a lower bound (`$gte`) with an upper bound (`$lte`) on `population`. The sample cells contain text. Check the returned values before relying on a numeric comparison.
+
+=== "cURL"
+
+    ```sh
+    curl -i -G 'https://api.sheetson.com/v2/sheets/Cities' \
+      --data-urlencode 'where={"population":{"$gte":10000000,"$lte":30000000}}' \
+      -H "Authorization: Bearer $SHEETSON_API_KEY" \
+      -H "X-Spreadsheet-Id: $SHEETSON_SPREADSHEET_ID"
+    ```
+
+=== "JavaScript"
+
+    ```js
+    const url = new URL("https://api.sheetson.com/v2/sheets/Cities");
+    url.searchParams.set("where", JSON.stringify({"population":{"$gte":10000000,"$lte":30000000}}));
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${process.env.SHEETSON_API_KEY}`,
+        "X-Spreadsheet-Id": process.env.SHEETSON_SPREADSHEET_ID
+      }
+    });
+    if (response.status !== 200) throw new Error(`Sheetson returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.results)) {
+      throw new Error("Unexpected Sheetson response");
+    }
+    const rows = data.results.filter(row => Number(row.rowIndex) !== 1);
+    console.log(rows.length, data.hasNextPage);
+    ```
 
 ## Order data
 
-!!! danger ""
-    Order data is only available in paid plans.
-
-By default, rows are returned by order displayed in a worksheet. We can use the order parameter to specify a field to sort by. Prefixing with a negative sign reverses the order. In order to retrieve cities by population ascending order:
+Sort by `name`. On the three-city sheet, the raw order was Boston, the header (`name`), Paris, San Francisco. Remove row 1 by index, not by dropping the first result:
 
 === "cURL"
-    ``` shell
-    curl "https://api.sheetson.com/v2/sheets/Cities" \
-    -G --data-urlencode 'order=population' \
-    --data-urlencode 'apiKey=YOUR_API_KEY' \
-    --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID'
+
+    ```sh
+    curl -i -G 'https://api.sheetson.com/v2/sheets/Cities' \
+      --data-urlencode 'order=name' \
+      -H "Authorization: Bearer $SHEETSON_API_KEY" \
+      -H "X-Spreadsheet-Id: $SHEETSON_SPREADSHEET_ID"
     ```
 
-=== "Javascript"
-    ``` javascript
-    const fetch = require('isomorphic-fetch');
-    const params = {
-      order: "population",
-      apiKey: "YOUR_API_KEY",
-      spreadsheetId: "YOUR_SPREADSHEET_ID"
-    }
+=== "JavaScript"
+
+    ```js
     const url = new URL("https://api.sheetson.com/v2/sheets/Cities");
-    Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
-    fetch(url).then(r => r.json())
-      .then(result => console.log(result))
+    url.searchParams.set("order", "name");
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${process.env.SHEETSON_API_KEY}`,
+        "X-Spreadsheet-Id": process.env.SHEETSON_SPREADSHEET_ID
+      }
+    });
+    if (response.status !== 200) throw new Error(`Sheetson returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.results)) {
+      throw new Error("Unexpected Sheetson response");
+    }
+    const rows = data.results.filter(row => Number(row.rowIndex) !== 1);
+    console.log(rows.length, data.hasNextPage);
     ```
 
-To get cities by population in descending order:
+Prefix the field with a minus sign for descending order. With Tokyo added as row 5, the raw order was Tokyo, San Francisco, Paris, the header (`name`), Boston. Without Tokyo, look for San Francisco first. Discard row 1 again:
 
 === "cURL"
-    ``` shell
-    curl "https://api.sheetson.com/v2/sheets/Cities" \
-    -G --data-urlencode 'order=-population' \
-    --data-urlencode 'apiKey=YOUR_API_KEY' \
-    --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID'
+
+    ```sh
+    curl -i -G 'https://api.sheetson.com/v2/sheets/Cities' \
+      --data-urlencode 'order=-name' \
+      -H "Authorization: Bearer $SHEETSON_API_KEY" \
+      -H "X-Spreadsheet-Id: $SHEETSON_SPREADSHEET_ID"
     ```
 
-=== "Javascript"
-    ``` javascript
-    const fetch = require('isomorphic-fetch');
-    const params = {
-      order: "-population",
-      apiKey: "YOUR_API_KEY",
-      spreadsheetId: "YOUR_SPREADSHEET_ID"
-    }
+=== "JavaScript"
+
+    ```js
     const url = new URL("https://api.sheetson.com/v2/sheets/Cities");
-    Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
-    fetch(url).then(r => r.json())
-      .then(result => console.log(result))
+    url.searchParams.set("order", "-name");
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${process.env.SHEETSON_API_KEY}`,
+        "X-Spreadsheet-Id": process.env.SHEETSON_SPREADSHEET_ID
+      }
+    });
+    if (response.status !== 200) throw new Error(`Sheetson returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.results)) {
+      throw new Error("Unexpected Sheetson response");
+    }
+    const rows = data.results.filter(row => Number(row.rowIndex) !== 1);
+    console.log(rows.length, data.hasNextPage);
     ```
 
 ## Paginate data
-By default, each time we request multiple rows, the maximum number of rows to return is 24. We can also increase this upto 100 by specifying `limit` parameter in the URL. Combining with `skip`, we can paginate between set of rows.
+
+Use a positive `limit` for the page size. With three data rows, `limit=1&skip=1` returned the second city and `skip=3` returned an empty array in `results`. In that same example, `limit=0` returned all three rows. Don’t use zero to ask for an empty page or assume it will return every row in a larger sheet.
+
+Start with `limit=2` and `skip=0` for the first two cities:
 
 === "cURL"
-    ``` shell
-    curl "https://api.sheetson.com/v2/sheets/Cities" \
-    -G \
-    --data-urlencode 'skip=100' \
-    --data-urlencode 'limit=100' \
-    --data-urlencode 'apiKey=YOUR_API_KEY' \
-    --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID'
+
+    ```sh
+    curl -i -G 'https://api.sheetson.com/v2/sheets/Cities' \
+      --data-urlencode 'skip=0' \
+      --data-urlencode 'limit=2' \
+      -H "Authorization: Bearer $SHEETSON_API_KEY" \
+      -H "X-Spreadsheet-Id: $SHEETSON_SPREADSHEET_ID"
     ```
 
-=== "Javascript"
-    ``` javascript
-    const fetch = require('isomorphic-fetch');
-    const params = {
-      skip: 100,
-      limit: 100,
-      apiKey: "YOUR_API_KEY",
-      spreadsheetId: "YOUR_SPREADSHEET_ID"
-    }
+=== "JavaScript"
+
+    ```js
     const url = new URL("https://api.sheetson.com/v2/sheets/Cities");
-    Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
-    fetch(url).then(r => r.json())
-      .then(result => console.log(result))
+    url.searchParams.set("skip", "0");
+    url.searchParams.set("limit", "2");
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${process.env.SHEETSON_API_KEY}`,
+        "X-Spreadsheet-Id": process.env.SHEETSON_SPREADSHEET_ID
+      }
+    });
+    if (response.status !== 200) throw new Error(`Sheetson returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.results)) {
+      throw new Error("Unexpected Sheetson response");
+    }
+    console.log("Response checked");
     ```
 
-!!! tip
-    Along with `results`, we also include `hasNextPage` field in response data in order to let you know if there's more data after current set. This field always returns either `true` or `false`.
+Require 200 and a `results` array. If `hasNextPage` is `true`, advance `skip` by two to read the next page:
+
+=== "cURL"
+
+    ```sh
+    curl -i -G 'https://api.sheetson.com/v2/sheets/Cities' \
+      --data-urlencode 'skip=2' \
+      --data-urlencode 'limit=2' \
+      -H "Authorization: Bearer $SHEETSON_API_KEY" \
+      -H "X-Spreadsheet-Id: $SHEETSON_SPREADSHEET_ID"
+    ```
+
+=== "JavaScript"
+
+    ```js
+    const url = new URL("https://api.sheetson.com/v2/sheets/Cities");
+    url.searchParams.set("skip", "2");
+    url.searchParams.set("limit", "2");
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${process.env.SHEETSON_API_KEY}`,
+        "X-Spreadsheet-Id": process.env.SHEETSON_SPREADSHEET_ID
+      }
+    });
+    if (response.status !== 200) throw new Error(`Sheetson returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.results)) {
+      throw new Error("Unexpected Sheetson response");
+    }
+    console.log("Response checked");
+    ```
+
+On the sample sheet the second page contains Boston and `hasNextPage` is `false`. Keep the same page size as you move through this example. If rows are added or removed between requests, the positions can change.
 
 ## Restrict fields returned
-To save bandwidth, we can choose to return only needed fields by using `keys` parameter. 
+
+Set `keys` to a comma-separated list of column names. This request returns the name and country with each row’s `rowIndex`, without the population:
 
 === "cURL"
-    ``` shell
-    curl "https://api.sheetson.com/v2/sheets/Cities" \
-    -G \
-    --data-urlencode 'keys=name,country' \
-    --data-urlencode 'apiKey=YOUR_API_KEY' \
-    --data-urlencode 'spreadsheetId=YOUR_SPREADSHEET_ID'
+
+    ```sh
+    curl -i -G 'https://api.sheetson.com/v2/sheets/Cities' \
+      --data-urlencode 'keys=name,country' \
+      -H "Authorization: Bearer $SHEETSON_API_KEY" \
+      -H "X-Spreadsheet-Id: $SHEETSON_SPREADSHEET_ID"
     ```
 
-=== "Javascript"
-    ``` javascript
-    const fetch = require('isomorphic-fetch');
-    const params = {
-      keys: "name,country",
-      apiKey: "YOUR_API_KEY",
-      spreadsheetId: "YOUR_SPREADSHEET_ID"
-    }
+=== "JavaScript"
+
+    ```js
     const url = new URL("https://api.sheetson.com/v2/sheets/Cities");
-    Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
-    fetch(url).then(r => r.json())
-      .then(result => console.log(result))
+    url.searchParams.set("keys", "name,country");
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${process.env.SHEETSON_API_KEY}`,
+        "X-Spreadsheet-Id": process.env.SHEETSON_SPREADSHEET_ID
+      }
+    });
+    if (response.status !== 200) throw new Error(`Sheetson returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.results)) {
+      throw new Error("Unexpected Sheetson response");
+    }
+    console.log("Response checked");
     ```
+
+See the [list parameter reference](../reference/list.md) and [API status codes](../status-codes.md).

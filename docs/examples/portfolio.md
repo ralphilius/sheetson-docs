@@ -1,141 +1,41 @@
 ---
-title: How to build a Portfolio with Sheetson and VueJS
+title: "Build a portfolio with Vue and Google Sheets"
+description: "Structure portfolio entries in a spreadsheet and use a Vue template to display the rows. See how the Sheetson response maps to the page."
 ---
-# Build a portfolio with Sheetson and VueJS
-## What are we going to build?
-We will build a simple portfolio website that has header, portfolio items and footer. The data is loaded from a Google Sheet using Sheetson. The stack we will use includes:
+# Build a portfolio with Vue and Google Sheets
 
-- VueJS
-- TailwindCSS
-- Axios (for making API request)
+Use one tab for information shared across the page and another for individual projects. In Vue, render the page title once and repeat a card for each project.
 
-![Sheetson Portfolio Example](/static/examples/portfolio.png)
-[View demo](/static/examples/portfolio.html)
-
-## What do we need before we get started?
-
-To get started, please make sure you have prepared below requirements
-
- - Make a copy of this [Google Sheet](https://docs.google.com/spreadsheets/d/1UibHVUlXtfO6Ik6XElPKlt1xsAb5XqTLrCMenIh1raE/copy) 
- - Follow our [Getting Started](/getting-started) guide to get spreadsheet ID and sheet name
- - A computer with Internet connection
- - Your favourite text editor 
+**Legacy example.** Use this page to see how spreadsheet columns map to the template. Don’t put your Sheetson key in browser code. Have your server [read the rows](../manage-data/retrieve-rows.md) and send the browser only the fields you want to publish.
 
 ## Spreadsheet structure
-In the copied Google Sheet, you should see 2 sheets named `Meta` and `PortfolioItems`. **Meta** manages website inormation, while **PortfolioItems** controls what projects to display in the porfolio grid. 
 
-## Importing libraries and stylesheets
-Let's say we have a basic HTML structure as below:
+Put these columns and one data row in `Meta`:
 
-```html
-<html>
-<head>
+| title | introduction |
+|---|---|
+| Studio projects | Maps and posters for local events. |
 
-</head>
-<body>
+In `PortfolioItems`, put each project on its own row:
 
-</body>
-</html>
-```
+| title | description |
+|---|---|
+| Market map | A walking map for the Saturday market. |
+| Summer concerts | A poster series for the park stage. |
 
-Add below scripts/links inside `<head>` tag of your HTML file in order to use TailwindCSS, VueJS and Axios.
+## How do the two responses fit together?
 
-```html
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/1.4.0/tailwind.min.css"/>
-<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/vue/2.6.11/vue.min.js"></script>
-<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-```
-
-## Defining VueJS template
-Right after the opening `<body>` tag, paste below template that will render as main HTML of the website. There are some variables that VueJS used to append data fetched from the API.
+Read the `Meta` and `PortfolioItems` tabs on your server. Require 200 and a `results` array for each response. Use the Meta row for page details and the PortfolioItems rows for the project list. Pass the first response’s `results[0]` as `meta` and the second response’s `results` array as `items`. Check that the Meta row exists before rendering.
 
 ```html
-<div id="app">
-  <header class="bg-teal-800 p-6 shadow-lg">
-    <div class="container mx-auto">
-      <nav class="flex items-center justify-between flex-wrap">
-        <div class="flex items-center flex-shrink-0 text-white mr-6">
-          <span class="font-semibold text-xl tracking-tight">{{ meta.title }}</span>
-        </div>
-        <a :href="meta.readMore" class="text-white hover:text-teal-300 py-2 rounded-lg" target="_blank">Read More &#8594;</a>
-      </nav>
-    </div>
-  </header>
-  <main>
-    <div class="bg-auto" style="background-image: url(https://source.unsplash.com/njUBfL1Oc3Y/1600x900)">
-      <div class="bg-teal-800 bg-opacity-75 mx-auto pt-48 pb-8 text-center">
-        <p class="text-3xl text-white font-bold">{{meta.introduction}}</p>
-        <p class="mx-auto text-white pt-32 pb-8">{{meta.subintro}}</p>
-      </div>
-      
-    </div>
-    <div class="container mx-auto">
-      <div class="flex flex-wrap -mx-3 py-8">
-        <div class="w-1/1 md:w-1/2 lg:w-1/3 px-3 pb-6" v-for="item in items">
-          <div class="rounded overflow-hidden shadow-lg">
-            <a :href="item.link">
-              <img class="w-full object-cover h-64" :src="item.screenshot" :alt="item.title">
-            </a>
-            <div class="px-6 py-4">
-              <div class="font-bold text-xl mb-2">{{ item.title }}</div>
-              <p class="text-gray-700 text-base">{{ item.description }}</p>
-            </div>
-            <div class="px-6 py-4">
-              <span class="inline-block bg-gray-200 rounded-full px-3 py-1 text-sm font-semibold text-gray-700 mr-2" v-for="tag in getTags(item.tags)">#{{ tag }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </main>
-  <footer>
-    <div class="container mx-auto pb-8 text-gray-500">{{ meta.footer }}</div>
-  </footer>
-</div>
+<section>
+  <h2>{{ meta.title }}</h2>
+  <p>{{ meta.introduction }}</p>
+  <article v-for="item in items" :key="item.rowIndex">
+    <h3>{{ item.title }}</h3>
+    <p>{{ item.description }}</p>
+  </article>
+</section>
 ```
 
-## Fetching data and binding VueJS
-Right before closing `</body>` tag, paste below code to set up VueJS and Axios to make API call and bind data to the template we defined earlier. Remember to replace `YOUR_API_KEY` and `YOUR_SPREADSHEET_ID` with real credentials acquired from earlier steps.
-
-```html
-<script>
-var app = new Vue({
-  el: '#app',
-  data: {
-    meta: [], // Meta data from Google Sheet
-    items: [] // Items data from Google Sheet
-  },
-  mounted () {
-    // Fetch the Meta data from Sheetson API
-    axios
-      .get('https://api.sheetson.com/v2/sheets/Meta', {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer YOUR_API_KEY',
-          'X-Sheetson-Spreadsheet-Id': 'YOUR_SPREADSHEET_ID'
-        }
-      })
-      .then(response => (this.meta = response.data.results[0]))
-    
-    // Fetch the Items data from Sheetson API
-    axios
-      .get('https://api.sheetson.com/v2/sheets/PortfolioItems', {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer YOUR_API_KEY',
-          'X-Sheetson-Spreadsheet-Id': 'YOUR_SPREADSHEET_ID'
-        }
-      })
-      .then(response => (this.items = response.data.results))
-  },
-  methods: {
-    // Convert comma seperated tags to an array
-    getTags: function (tags) {
-      return tags.split(',')
-    }
-  }
-})
-</script>
-```
-
-Save the file and you can open it using Chrome or Firefox.
+The heading reads “Studio projects”. The two cards read “Market map” and “Summer concerts”. This example illustrates a Vue template. Use the Vue version and build setup supported by your project.

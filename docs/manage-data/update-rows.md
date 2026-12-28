@@ -1,64 +1,54 @@
-# Updating Rows
+---
+title: "Update a Google Sheets row with PATCH"
+description: "Send a PATCH request to the Cities tab with a row index and the fields to change. See how to update the population for San Francisco."
+---
+# Update a Google Sheets row with PATCH
 
-## Example data
-To get started, we prepare a sheet named **Cities** as below:
-<div class='example' markdown='1'>
+Send a PATCH request to the row URL with the fields you want to change. This request changes the sample population for San Francisco from `3000000` to `3314000`.
 
-| |A | B | C | D |
-|-|-------------|--|---|------|
-|1|name|state|country|population
-|2|San Francisco|CA|USA|860000
+<a id="example-data"></a>
 
-</div>
+Use the [Cities test sheet](../getting-started.md) with `SHEETSON_API_KEY` and `SHEETSON_SPREADSHEET_ID` set on your server. Choose cURL or JavaScript. Run JavaScript as an ES module (`.mjs`) in Node.js 22 or later.
 
-!!! important "Note"
-    Please prepare the same data as above in a new (or existing) spreadsheet. You will need to use your Spreadsheet ID as descibed in [Getting Started](/getting-started) in example codes.
+Use a fresh copy of the test sheet, Editor access for Sheetson and a key with write access. Run just one version of the request.
 
 ## Update a row
-To change the data on a row that already exists, send a `PUT` request to the `rowIndex` URL. Any fields you don’t specify will remain unchanged, so you can update just a subset of the row's data. 
 
-For example, to change population of San Francisco in **Cities** sheet.
+Use a values-only test row. PATCH can rewrite other cells in the row with their displayed values, replacing formulas even in columns you didn’t send.
+
+[Read row 2](retrieve-rows.md) first. Use the cURL example with `/Cities/2` instead of `/Cities/3`. Stop if the name isn’t San Francisco.
 
 === "cURL"
-    ``` shell
-    curl "https://api.sheetson.com/v2/sheets/Cities/2" \
-    -X PUT \
-    -H "Authorization: Bearer YOUR_API_KEY" \
-    -H "X-Spreadsheet-Id: YOUR_SPREADSHEET_ID" \
-    -H "Content-Type: application/json" \
-    -d '{"population" : 3314000}'
+
+    ```sh
+    curl -i -X PATCH 'https://api.sheetson.com/v2/sheets/Cities/2' \
+      -H "Authorization: Bearer $SHEETSON_API_KEY" \
+      -H "X-Spreadsheet-Id: $SHEETSON_SPREADSHEET_ID" \
+      -H "Content-Type: application/json" \
+      --data '{"population":"3314000"}'
     ```
 
-=== "Javascript"
-    ``` javascript
-    const fetch = require('isomorphic-fetch');
-    fetch("https://api.sheetson.com/v2/sheets/Cities/2", {
-      method: "PUT",
+=== "JavaScript"
+
+    ```js
+    const url = new URL("https://api.sheetson.com/v2/sheets/Cities/2");
+    const response = await fetch(url, {
+      method: "PATCH",
       headers: {
-        "Authorization": "Bearer YOUR_API_KEY",
-        "X-Spreadsheet-Id": "YOUR_SPREADSHEET_ID",
+        Authorization: `Bearer ${process.env.SHEETSON_API_KEY}`,
+        "X-Spreadsheet-Id": process.env.SHEETSON_SPREADSHEET_ID,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({"population" : 3314000})
-    }).then(r => r.json())
-    .then(result => console.log(result))
+      body: JSON.stringify({"population":"3314000"})
+    });
+    if (response.status !== 200) throw new Error(`Sheetson returned ${response.status}`);
+    const data = await response.json();
+    if (String(data?.rowIndex) !== "2" || data.population !== "3314000") {
+      throw new Error("Unexpected Sheetson response");
+    }
+    console.log("Response checked");
     ```
 
-The response body is a JSON object containing requesting data
+Require 200 OK, `rowIndex` and the submitted population. The index may be a string such as `"2"`. A 200 response without the index is not confirmation. Read row 2 again to check the rest of the row. Don’t treat the update response as a fresh copy of every cell.
 
-```
-{
-  "rowIndex": 2,
-  "population": "3314000"
-}
-```
-
-The sheet content should look like below:
-<div class='example' markdown='1'>
-
-| |A | B | C | D |
-|-|-------------|--|---|------|
-|1|name|state|country|population
-|2|San Francisco|CA|USA|3314000
-
-</div>
+[PATCH request and response](../reference/update.md)
