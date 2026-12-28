@@ -1,65 +1,50 @@
-# Creating Rows
+---
+title: "Add a row to Google Sheets with POST"
+description: "Append a row to the Cities tab with a POST request. Match the JSON keys to your column headers and check the row index in the response."
+---
+# Add a row to Google Sheets with POST
 
-## Example data
-To get started, we prepare a sheet named **Cities** as below:
-<div class='example' markdown="1">
+Send a POST request to the tab URL, without a row number. Each JSON key should match a column name. This request adds Tokyo and Japan, leaving the population blank.
 
-| | A | B | C | D |
-|-|---|---|---|---|
-|1| name | state | country | population |
-|2|   |   |   |   |
+<a id="example-data"></a>
 
-</div>
+Use the [Cities test sheet](../getting-started.md) with `SHEETSON_API_KEY` and `SHEETSON_SPREADSHEET_ID` set on your server. Choose cURL or JavaScript. Run JavaScript as an ES module (`.mjs`) in Node.js 22 or later.
 
-!!! important "Note"
-    Please prepare the same data as above in a new (or existing) spreadsheet. You will need to use your Spreadsheet ID as descibed in [Getting Started](/getting-started) in example codes.
+Use a fresh copy of the test sheet, Editor access for Sheetson and a key with write access. Run just one version of the request.
 
 ## Add a row
 
-To create a new row in **Cities** sheet, send a POST request to that sheet API endpoint containing the contents of the row.
-
 === "cURL"
-    ``` shell
-    curl "https://api.sheetson.com/v2/sheets/Cities" \
-    -X POST \
-    -H "Authorization: Bearer YOUR_API_KEY" \
-    -H "X-Spreadsheet-Id: YOUR_SPREADSHEET_ID" \
-    -H "Content-Type: application/json" \
-    -d '{"name": "San Francisco", "state": "CA", "country": "USA", "population": "860000"}'
-    
+
+    ```sh
+    curl -i -X POST 'https://api.sheetson.com/v2/sheets/Cities' \
+      -H "Authorization: Bearer $SHEETSON_API_KEY" \
+      -H "X-Spreadsheet-Id: $SHEETSON_SPREADSHEET_ID" \
+      -H "Content-Type: application/json" \
+      --data '{"name":"Tokyo","country":"Japan"}'
     ```
 
-=== "Javascript"
-    ``` javascript
-    const fetch = require('isomorphic-fetch');
-    fetch("https://api.sheetson.com/v2/sheets/Cities", {
+=== "JavaScript"
+
+    ```js
+    const url = new URL("https://api.sheetson.com/v2/sheets/Cities");
+    const response = await fetch(url, {
       method: "POST",
       headers: {
-        "Authorization": "Bearer YOUR_API_KEY",
-        "X-Spreadsheet-Id": "YOUR_SPREADSHEET_ID",
+        Authorization: `Bearer ${process.env.SHEETSON_API_KEY}`,
+        "X-Spreadsheet-Id": process.env.SHEETSON_SPREADSHEET_ID,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({name: 'San Francisco', state: 'CA', country: 'USA', population: 860000})
-    }).then(r => r.json())
-    .then(result => console.log(result))
+      body: JSON.stringify({"name":"Tokyo","country":"Japan"})
+    });
+    if (response.status !== 201) throw new Error(`Sheetson returned ${response.status}`);
+    const data = await response.json();
+    if (data?.rowIndex == null || data.name !== "Tokyo" || data.country !== "Japan") {
+      throw new Error("Unexpected Sheetson response");
+    }
+    console.log("Response checked");
     ```
 
-When the creation is successful, the HTTP response is a `201 Created` and response body is a JSON object containing the `rowIndex` of the newly created row:
-```
-{
-  "rowIndex": 2,
-  "name": "San Francisco", 
-  "state": "CA", 
-  "country": "USA",
-  "population": "860000"
-}
-```
-The sheet content should look like below:
-<div class='example' markdown='1'>
+Require 201 Created and a `rowIndex` field. A 200 response is not a successful append. On a fresh copy, look for Tokyo in row 5. Don’t assume the POST index is an integer. Open the sheet and confirm the new row. To verify it over HTTPS, use the single-row cURL example with `/Cities/5`. Sending the request again adds another row.
 
-| |A | B | C | D |
-|-|-------------|--|---|------|
-|1|name|state|country|population
-|2|San Francisco|CA|USA|860000
-
-</div>
+[POST request and response](../reference/create.md) · [Read the new row](retrieve-rows.md)

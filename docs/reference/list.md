@@ -1,31 +1,44 @@
-# Update a row 
-Below API specs allow to read data of multiple rows in a worksheet.
+---
+title: "GET reference: List rows"
+description: "Look up the Sheetson list endpoint and its query parameters. Use limit, skip, order, keys and where to control the rows and fields you get back."
+---
+# List rows
 
-### HTTP Request
-`GET https://api.sheetson.com/v2/sheets/`_**sheetName**_
+Get a page of rows from the selected tab.
 
-### Path Parameters
-|**Parameters**| &nbsp;
-|----------|------------
-|`sheetName` | `string`  <br /> Name of the sheet containing data
+## HTTP Request
 
-### Headers
-|**Parameters**| &nbsp;
-|-------|---------
-|`Authorization`| `Bearer YOUR_API_KEY`
-|`X-Spreadsheet-Id`| `string` <br/> The ID of the spreadsheet to create new a row
+`GET https://api.sheetson.com/v2/sheets/{sheetName}`
 
-### URL Parameters
-|**Parameters**| &nbsp;
-|-------|---------
-| limit | `number` <br /> Default to `24`, but can we change upto `100`. Used to limit number of rows returned.
-| skip  | `number` <br /> Default to `0`. Used to skip rows in returned data.
-| order | `string` <br /> Used to sort result set.
-| keys  | `string` <br /> Comma separated list of fields to return.
-| where | `string` <br /> Criteria to filter rows.
+## Path Parameters
 
-### Request body
-No request body is required.
+- `sheetName`: The name of the tab, such as `Cities`.
 
-### Response body
-Response body contains JSON object with `results` field contains multiple rows data.
+## Headers
+
+- `Authorization: Bearer YOUR_API_KEY`
+- `X-Spreadsheet-Id: YOUR_SPREADSHEET_ID` — the ID of the spreadsheet that contains the tab.
+
+See [Keys & Authentication](../index.md#keys-authentication).
+
+## URL Parameters
+
+| Parameter | Value |
+|---|---|
+| `limit` | Requested page size. Use a positive number. In a three-row example, `limit=0` returned all three data rows. |
+| `skip` | Number of rows to skip. Start at 0. |
+| `order` | One column name. Use `name` for ascending order or `-name` for descending order. |
+| `keys` | Comma-separated column names, such as `name,country`. |
+| `where` | JSON filter, such as `{"country":{"$eq":"USA"}}`. See the [filter example](../manage-data/paginate-filter.md#search-data). |
+
+With `where` or `order`, the header can appear as `rowIndex` 1, even in the middle of a page. Exclude it from displayed data, not from the raw count you use to advance `skip`.
+
+## Request body
+
+None.
+
+## Response body
+
+200 OK. Require an array in `results`; a 200 error object is not a page. `results` contains the rows for this page. `hasNextPage` tells you whether another page is available. An empty page has `results: []`.
+
+[Filter, sort and paginate rows](../manage-data/paginate-filter.md) · [Status codes](../status-codes.md)

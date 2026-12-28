@@ -1,38 +1,28 @@
-## Introduction
-Welcome to the Sheetson API! You can use our API to access data in any Google Sheet file that you have access to. Basically, every Google Sheet file is a database, and each tab within that file is a table. Sheetson API is designed around these definition.
+---
+title: "Google Sheets REST API documentation"
+description: "Use Sheetson to read and write Google Sheets rows over HTTPS. Find the API endpoint, authentication headers, request format and status codes."
+---
+# Google Sheets REST API documentation
 
-#### API Endpoint
-All API calls must be made to `https://api.sheetson.com`
+<a id="introduction"></a>
 
-#### JSON only
-All responses will be in JSON. Input data passed through the request body can be form-encoded or JSON-encoded. If using a JSON body, please specify the `Content-Type` header as `application/json`.
+Sheetson lets you read and write Google Sheets rows over HTTPS. Use the spreadsheet ID to select the file and the tab name to select the worksheet.
 
-#### String-only
-Currently, all values in row object are returned with an exception of rowIndex which is automatically added to the results set.
+[Connect a spreadsheet](getting-started.md), then [choose a row operation](crud.md).
+
+<a id="api-endpoint"></a>
 
 ## Keys & Authentication
-In order to protect your data, all API requests to Sheetson require an API Key which can be obtained in [Dashboard](https://sheetson.com/dashboard)
 
-You need to add `apiKey` as an URL parameter, otherwise the request would return a `403` status code.
+Get your API key from the [Dashboard](https://sheetson.com/dashboard/). Keep it on your server. Send these two headers on each request:
 
-!!! tip "Note"
-    For data-manipulating operations (create, update, delete), `Authentication` header with API Key as the value is expected in the request.
+```text
+Authorization: Bearer YOUR_API_KEY
+X-Spreadsheet-Id: YOUR_SPREADSHEET_ID
+```
 
-    > Authentication: Bearer `YOUR_API_KEY`
+To list rows in a tab named `Cities`, send `GET https://api.sheetson.com/v2/sheets/Cities`. For a JSON body, also send `Content-Type: application/json`. To change data, use a key with write access and share the spreadsheet with Sheetson as Editor.
 
 ## Status Codes
-Every API request to Sheetson API returns a HTTP status code that reflect the result. Following codes should be returned by Sheetson API.
 
-#### Successful requests
-Every API request to Sheetson API returns a HTTP status code that reflect the result. Following codes should be returned by Sheetson API.
-
-|CODE |MEANING
-|-----|-----
-|`200 OK`| A resource has been retrieved (GET requests)
-|`201 Created`|	A resource has been created (POST requests)
-|`204 No Content`|	A resource has been deleted (DELETE requests)
-
-#### Failed requests
-APIs that failed to fulfill its purpose should still have `200 OK` status code, but their response body should tell more about type of error. See [Status Codes](/status-codes) for more information.
-
-
+A successful read or update returns 200, but an error object can also arrive with 200. Require a `results` array for a list and `rowIndex` plus the expected fields for a populated row or an update. For a new row, require 201 and `rowIndex`. For a deletion, require 204 with no body. If the expected fields are missing, check `code`, `name` and `message` before retrying. See [API status codes and error responses](status-codes.md).

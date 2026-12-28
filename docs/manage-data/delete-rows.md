@@ -1,50 +1,44 @@
-# Deleting Rows
+---
+title: "Delete a Google Sheets row by index"
+description: "Find the row index in your Google Sheets tab and send a DELETE request to Sheetson. Check the target row before you remove it."
+---
+# Delete a Google Sheets row by index
 
-## Example data
-To get started, we prepare a sheet named **Cities** as below:
-<div class='example' markdown='1'>
+Send DELETE to the URL of the row you want to remove. This example deletes row 2, not the second city in the list.
 
-| | A             | B     | C       | D          |
-|-| ------------- | ----- | ------- | ---------- |
-|1| name          | state | country | population |
-|2| San Francisco | CA    | USA     | 3314000    |
-|3| Gotham City   | NJ    | USA     | 30000000   |
+<a id="example-data"></a>
 
-</div>
+Use the [Cities test sheet](../getting-started.md) with `SHEETSON_API_KEY` and `SHEETSON_SPREADSHEET_ID` set on your server. Choose cURL or JavaScript. Run JavaScript as an ES module (`.mjs`) in Node.js 22 or later.
 
-!!! important "Note"
-    Please prepare the same data as above in a new (or existing) spreadsheet. You will need to use your Spreadsheet ID as descibed in [Getting Started](/getting-started) in example codes.
+Use a fresh copy of the test sheet, Editor access for Sheetson and a key with write access. Run just one version of the request.
 
 ## Delete a row
-To delete a row from **Cities** sheet, send a DELETE request to its `rowIndex` URL.
+
+[Read row 2](retrieve-rows.md) using the cURL example with `/Cities/2`. Open the disposable spreadsheet and confirm its ID, the exact `Cities` tab name and row 2 in the sheet itself before you delete. Never try this against a live dataset. Continue only if row 2 is San Francisco and you mean to remove it.
 
 === "cURL"
-    ``` shell
-    curl "https://api.sheetson.com/v2/sheets/Cities/3" \
-    -X DELETE \
-    -H "Authorization: Bearer YOUR_API_KEY" \
-    -H "X-Spreadsheet-Id: YOUR_SPREADSHEET_ID"
+
+    ```sh
+    curl -i -X DELETE 'https://api.sheetson.com/v2/sheets/Cities/2' \
+      -H "Authorization: Bearer $SHEETSON_API_KEY" \
+      -H "X-Spreadsheet-Id: $SHEETSON_SPREADSHEET_ID"
     ```
 
-=== "Javascript"
-    ``` javascript
-    const fetch = require('isomorphic-fetch');
-    fetch("https://api.sheetson.com/v2/sheets/Cities/3", {
+=== "JavaScript"
+
+    ```js
+    const url = new URL("https://api.sheetson.com/v2/sheets/Cities/2");
+    const response = await fetch(url, {
       method: "DELETE",
       headers: {
-        "Authorization": "Bearer YOUR_API_KEY",
-        "X-Spreadsheet-Id": "YOUR_SPREADSHEET_ID"
+        Authorization: `Bearer ${process.env.SHEETSON_API_KEY}`,
+        "X-Spreadsheet-Id": process.env.SHEETSON_SPREADSHEET_ID
       }
-    }).then(r => r.json())
-    .then(result => console.log(result))
+    });
+    if (response.status !== 204) throw new Error(`Sheetson returned ${response.status}`);
+    console.log(response.status);
     ```
 
-When the deletion is successful, the HTTP response is a `204 No-Content` without any response body. The sheet content should look like below:
-<div class='example' markdown='1'>
+Accept only 204 No Content. A 200 response, even with JSON, is not confirmation of deletion. There’s no JSON to parse. List the rows again to check that San Francisco is gone. Paris may now occupy row 2. Don’t repeat the request: you could delete that row too.
 
-| |A | B | C | D |
-|-|-------------|--|---|------|
-|1|name|state|country|population
-|2|San Francisco|CA|USA|3314000
-
-</div>
+[DELETE request and response](../reference/delete.md) · [How row indexes work](../sheet-rows.md)

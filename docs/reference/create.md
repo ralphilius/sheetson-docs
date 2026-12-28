@@ -1,22 +1,33 @@
-# Create a new row
-Below API specs allow to create a new row at the last row of a worksheet.
+---
+title: "POST reference: Create a row"
+description: "Check the Sheetson POST endpoint, required headers and JSON body for adding a row to a worksheet. See what the create request returns."
+---
+# Create a row
 
-### HTTP Request
-`POST https://api.sheetson.com/v2/sheets/`_**sheetName**_``
+Append a row to the selected tab.
 
-### Path Parameters
-|**Parameters**| &nbsp;
-|----------|------------
-|`sheetName` | `string`  <br /> Name of the sheet containing data
+## HTTP Request
 
-### Headers
-|**Parameters**| &nbsp;
-|-------|---------
-|`Authorization`| `Bearer YOUR_API_KEY`
-|`X-Spreadsheet-Id`| `string` <br/> The ID of the spreadsheet to create new a row
+`POST https://api.sheetson.com/v2/sheets/{sheetName}`
 
-### Request body
-Request body contains object with keys are worksheet headers and values to add into cell.
+## Path Parameters
 
-### Response body
-Response body contains JSON object with `rowIndex` and requesting data.
+- `sheetName`: The name of the tab, such as `Cities`.
+
+## Headers
+
+- `Authorization: Bearer YOUR_API_KEY` (use a key with write access)
+- `X-Spreadsheet-Id: YOUR_SPREADSHEET_ID` — the ID of the spreadsheet that contains the tab.
+- `Content-Type: application/json`
+
+See [Keys & Authentication](../index.md#keys-authentication).
+
+## Request body
+
+Send a JSON object with keys matching the header row. For the Cities tab: `{"name":"Tokyo","country":"Japan"}`.
+
+## Response body
+
+Require 201 Created and a `rowIndex` field. The response also includes the submitted fields. Don’t assume the returned index is an integer. Verify the position and contents with a fresh read before using it for a write.
+
+[Add a row](../manage-data/create-rows.md) · [Status codes](../status-codes.md)
