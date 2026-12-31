@@ -40,16 +40,18 @@ Read-only. It checks both checkouts are clean and the dependencies, Chromium, `c
 
 Arguments are page routes without slashes at either end. Set `DOCS_REPO` to drive another docs checkout than the one holding this skill. On the shared device, run it under `flock -w 3600 ~/.capy/locks/heavy-job.lock timeout 600`.
 
-Every `shell` and `javascript` block on a page runs; `html` and unlabelled output samples are skipped, and any other fence language fails. A block passes when all of these hold:
+cURL blocks use `sh` or `shell`. Fetch blocks use `js` or `javascript`. The verifier skips `html` and unlabelled output samples and fails on other fence languages. A block passes when all of these hold:
 
 - it exits 0 and, for cURL, the next pasted line still runs;
 - it sends exactly one request, and the API answers 2xx without an error object;
 - on a mapped page, it uses the documented method and status (read 200, create 201, update 200, delete 204);
 - a JavaScript block has a cURL block before it and sends the same method, path and query.
 
-The only edits to the copied text are the ones a reader makes: `YOUR_API_KEY`, `YOUR_SPREADSHEET_ID`, and the API host, which points at the loopback proxy. A block with any other URL fails without running.
+The verifier sets `SHEETSON_API_KEY` and `SHEETSON_SPREADSHEET_ID` for the disposable fixture, fills `YOUR_API_KEY` and `YOUR_SPREADSHEET_ID` placeholders, and points the API host at the loopback proxy. A block with any other URL fails without running.
 
 The command exits 1 on any failure, including a page with no runnable block.
+
+Run `node --test .agents/skills/verify-sheetson-docs/scripts/verify.test.cjs` with the same setup and lock to check that all 14 paginate and filter examples pass.
 
 ## Evidence
 
