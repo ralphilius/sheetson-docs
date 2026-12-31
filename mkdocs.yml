@@ -89,3 +89,4 @@ nav:
     #- examples/index.md
     - Portfolio site: examples/portfolio.md
     - FAQ section: examples/faq.md
+    - AI agent tool: examples/ai-agents.md
