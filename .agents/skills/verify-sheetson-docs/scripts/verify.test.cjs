@@ -6,7 +6,7 @@ const test = require('node:test');
 test('the paginate and filter page runs all 14 examples', () => {
   const result = spawnSync(process.execPath, [
     path.join(__dirname, 'verify.cjs'), 'drive', 'manage-data/paginate-filter',
-  ], { encoding: 'utf8' });
+  ], { encoding: 'utf8', timeout: 600_000 });
 
   assert.ifError(result.error);
   assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
