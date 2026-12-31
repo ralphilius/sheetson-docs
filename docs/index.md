@@ -26,3 +26,5 @@ To list rows in a tab named `Cities`, send `GET https://api.sheetson.com/v2/shee
 ## Status Codes
 
 A successful read or update returns 200, but an error object can also arrive with 200. Require a `results` array for a list and `rowIndex` plus the expected fields for a populated row or an update. For a new row, require 201 and `rowIndex`. For a deletion, require 204 with no body. If the expected fields are missing, check `code`, `name` and `message` before retrying. See [API status codes and error responses](status-codes.md).
+
+Using an AI agent? See [Google Sheets tool calling for AI agents](examples/ai-agents.md).
