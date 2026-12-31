@@ -25,7 +25,7 @@ See [Keys & Authentication](../index.md#keys-authentication).
 
 | Parameter | Value |
 |---|---|
-| `limit` | Requested page size. Use a positive number. In a three-row example, `limit=0` returned all three data rows. |
+| `limit` | Requested page size. By default, a request returns up to 24 rows. Set `limit` to get more: up to 1,000 on paid plans and up to 100 on the free plan. Use a positive number. In a three-row example, `limit=0` returned all three data rows. |
 | `skip` | Number of rows to skip. Start at 0. |
 | `order` | One column name. Use `name` for ascending order or `-name` for descending order. |
 | `keys` | Comma-separated column names, such as `name,country`. |

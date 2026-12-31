@@ -158,6 +158,12 @@ Prefix the field with a minus sign for descending order. With Tokyo added as row
 
 ## Paginate data
 
+By default, a request returns up to 24 rows. Set `limit` to get more: up to 1,000 on paid plans and up to 100 on the free plan.
+
+!!! note "Changed on December 31, 2026"
+
+    Paid plans can now get up to 1,000 rows per request. Before, every request stopped at 100. If your code sets `limit` above 100 but moves `skip` forward by 100, it will now receive duplicate rows. Set `limit=100` to keep the old behaviour, or set `limit` to at most 1,000 and move `skip` forward by that same number until `hasNextPage` is `false`.
+
 Use a positive `limit` for the page size. With three data rows, `limit=1&skip=1` returned the second city and `skip=3` returned an empty array in `results`. In that same example, `limit=0` returned all three rows. Don’t use zero to ask for an empty page or assume it will return every row in a larger sheet.
 
 Start with `limit=2` and `skip=0` for the first two cities:
