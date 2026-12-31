@@ -13,7 +13,7 @@ Manage data, then Paginate & filter data.
 
 ## Driving it with verify.cjs
 
-`verify.cjs drive manage-data/paginate-filter`. Pass: twelve blocks, each a GET that returns 200, in matching cURL and JavaScript pairs.
+`verify.cjs drive manage-data/paginate-filter`. Pass: 14 blocks, each a GET that returns 200, in matching cURL and JavaScript pairs.
 
 ## Gotchas
 

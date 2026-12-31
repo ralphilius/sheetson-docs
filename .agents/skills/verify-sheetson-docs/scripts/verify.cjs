@@ -223,10 +223,10 @@ async function drive(pages) {
       for (const [index, source] of sources.entries()) {
         const fence = languages[index];
         if (fence === 'html' || (fence === '' && !/^\s*curl |\bfetch\(/.test(source))) continue;
-        const language = fence === 'shell' && /\bcurl\s/.test(source) ? 'curl'
-          : fence === 'javascript' && source.includes('fetch(') ? 'javascript' : null;
+        const language = (fence === 'sh' || fence === 'shell') && /\bcurl\s/.test(source) ? 'curl'
+          : (fence === 'js' || fence === 'javascript') && source.includes('fetch(') ? 'javascript' : null;
         if (!language) {
-          blocks.push({ language: fence || 'unlabelled', source, failures: ['not a `shell` cURL or `javascript` fetch example'] });
+          blocks.push({ language: fence || 'unlabelled', source, failures: ['not a cURL (`sh` or `shell`) or fetch (`js` or `javascript`) example'] });
           curlRequest = undefined;
           continue;
         }
@@ -239,7 +239,11 @@ async function drive(pages) {
         if ((code.match(/[a-z][a-z0-9+.-]*:\/\/[^\s"']+/gi) || []).some(url => !url.startsWith(proxy.url))) {
           block.failures.push('calls a URL other than the API');
         } else {
-          const env = { PATH: process.env.PATH, HOME: state, NODE_PATH: modules, http_proxy: proxy.url, https_proxy: proxy.url, no_proxy: '127.0.0.1' };
+          const env = {
+            PATH: process.env.PATH, HOME: state, NODE_PATH: modules,
+            http_proxy: proxy.url, https_proxy: proxy.url, no_proxy: '127.0.0.1',
+            SHEETSON_API_KEY: api.apiKey, SHEETSON_SPREADSHEET_ID: 'verify-sheetson',
+          };
           let result;
           if (language === 'curl') {
             const report = 'set -o pipefail\ncurl() { command curl -sS -w "\\nHTTP %{http_code}\\n" "$@"; }\n';
