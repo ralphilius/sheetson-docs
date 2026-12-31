@@ -51,7 +51,7 @@ The verifier sets `SHEETSON_API_KEY` and `SHEETSON_SPREADSHEET_ID` for the dispo
 
 The command exits 1 on any failure, including a page with no runnable block.
 
-Run `node --test .agents/skills/verify-sheetson-docs/scripts/verify.test.cjs` with the same setup and lock to check that all 14 paginate and filter examples pass.
+Run `node --test .agents/skills/verify-sheetson-docs/scripts/verify.test.cjs` with the same setup and lock on Linux to check that all 14 paginate and filter examples pass. The regression uses GNU `timeout` to send TERM to the verifier's process group after nine minutes. The shell stays alive so `timeout` can send KILL to the group after another 30 seconds, even if the verifier exits first.
 
 ## Evidence
 
